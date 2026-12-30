@@ -22,17 +22,18 @@ def dataset(path):
     return x, y, names
 
 
-def fit_weights(x, y):
+def _fit(x, y, sample_weight, initial):
 
     def loss(b):
         z = x @ b
-        return float((np.logaddexp(0, z) - y * z).sum() + 2.5 * (b @ b)), x.T @ (
-            expit(z) - y
-        ) + 5 * b
+        loss_per_order = np.logaddexp(0, z) - y * z
+        value = sample_weight @ loss_per_order + 2.5 * (b @ b)
+        gradient = x.T @ ((expit(z) - y) * sample_weight) + 5 * b
+        return float(value), gradient
 
     fit = minimize(
         loss,
-        np.zeros(x.shape[1]),
+        initial,
         method="L-BFGS-B",
         jac=True,
         options={"ftol": 1e-12, "maxiter": 600},
@@ -40,6 +41,14 @@ def fit_weights(x, y):
     if not fit.success:
         raise RuntimeError(fit.message)
     return fit.x
+
+
+def fit_weights(x, y):
+    """Второй проход даёт больше веса пограничным случаям внутри обучающей части."""
+    initial = _fit(x, y, np.ones(len(y)), np.zeros(x.shape[1]))
+    confidence = expit(1.3 * (x @ initial))
+    importance = 4 * confidence * (1 - confidence)
+    return _fit(x, y, importance, initial)
 
 
 def train(path):

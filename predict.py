@@ -132,6 +132,11 @@ def features(x):
         idle_ratio=e / max(1, m) * (p - 1),
         missing=missing,
         missing_time=m * missing / 10,
+        # При опоздании обещанный срок плюс задержка дают прошедшее время.
+        # До опоздания это лишь верхняя граница длительности прошлых этапов.
+        prior_pressure=max(0, d - m + x["promised_duration_min"] - 40)
+        / 20
+        * (s == "in_delivery"),
     )
     return f
 
