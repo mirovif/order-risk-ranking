@@ -89,55 +89,30 @@ def features(x):
     a = max(0, min(4, x["assignments_count"] - 1))
     w = x["courier_wait_min"] or 0
     h = x["order_hour"]
-    p = x["promised_duration_min"] / 60
     c = x["support_contacts_count"]
     ready = x["ready_for_pickup"]
-    peak = 17 <= h <= 21
+    duration = m / SCALE[s]
     f = {
         "delay": d / 10,
         "pos": d > 0,
         "reassign": a,
         "contacts": c,
         "wait": w / 10,
-        "peak": peak,
-        "promise": p,
+        "peak": 17 <= h <= 20,
         "idle": e / 10,
+        "late": max(0, d - 12) / 10,
+        "wait_sent": w * (s == "in_delivery") / 5,
+        "wait_zero": (w == 0) * x["courier_assigned"],
+        "ready_change": (s == "courier_assigned") * ready * a,
+        "wait_ready": w * ready / 10,
+        "multi": a >= 1,
+        "stale": min(14, e) / 10,
     }
-    # У каждого этапа своя скорость и свой наклон после точки перегиба.
-    for name, scale in SCALE.items():
-        duration = m / scale if name == s else 0
-        f[name] = duration
-        f[name + "_sat"] = max(0, duration - 2.2)
-    f.update(
-        done=min(d, 5) / 5,
-        late=max(0, d - 12) / 10,
-        wait_sent=w * (s == "in_delivery") / 5,
-        wait_zero=(w == 0) * x["courier_assigned"],
-        peak2=17 <= h <= 20,
-        after_peak=h >= 21,
-        stale=min(14, e) / 10,
-        new=s == "created",
-        multi=a >= 1,
-        pos_time=(d > 0) * m / 20,
-        relative=m * (p - 1) / 20,
-        delay_time=d * m / 300,
-        ready_change=(s == "courier_assigned") * ready * a,
-        wait_ready=w * ready / 10,
-        peak_ass=(s == "assembling") * peak,
-        idle_delay=e * (d > 0) / 10,
-        late_wait=d * w / 100,
-        late_mult=a * d / 10,
-        late_sup=c * d / 10,
-        promised_trip=p * (s == "in_delivery"),
-        idle_ratio=e / max(1, m) * (p - 1),
-        missing=missing,
-        missing_time=m * missing / 10,
-        # При опоздании обещанный срок плюс задержка дают прошедшее время.
-        # До опоздания это лишь верхняя граница длительности прошлых этапов.
-        prior_pressure=max(0, d - m + x["promised_duration_min"] - 40)
-        / 20
-        * (s == "in_delivery"),
-    )
+    # После трёх характерных интервалов для редких долгих ожиданий
+    # оставляем общий наклон, оценённый по всем статусам.
+    for name in SCALE:
+        f[name] = min(3, duration) if name == s else 0
+    f["duration"] = duration
     return f
 
 
